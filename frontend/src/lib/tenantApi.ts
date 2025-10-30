@@ -7,6 +7,12 @@ export const tenantApi = {
     const response = await api.get<TenantListResponse>('/api/tenant/list')
     return response.data
   },
+  
+  // 获取租户的Applications
+  async getApplications(tenantId: string): Promise<{applications: any[]}> {
+    const response = await api.get(`/api/tenant/${tenantId}/applications`)
+    return response.data
+  },
 
   // 获取当前租户信息
   async getCurrentTenant(): Promise<Tenant> {

@@ -12,6 +12,7 @@ export interface TokenResponse {
   refresh_token?: string
   token_type: string
   expires_in: number
+  tenant_id?: string  // 多租户：返回租户ID
 }
 
 export interface AuthState {
@@ -19,6 +20,11 @@ export interface AuthState {
   accessToken: string | null
   refreshToken: string | null
   isAuthenticated: boolean
-  setAuth: (user: User, accessToken: string, refreshToken?: string) => void
+  currentTenant: string | null  // 多租户：当前租户
+  // 多租户：设置认证状态
+  setAuth: (user: User, accessToken: string, refreshToken?: string, tenantId?: string) => void
+  // 多租户：切换租户
+  switchTenant: (tenantId: string) => void
   clearAuth: () => void
+  logout: () => void
 }

@@ -30,11 +30,19 @@ const AuthCallback: React.FC = () => {
 
     const urlParams = new URLSearchParams(location.search)
     const code = urlParams.get('code')
+    const state = urlParams.get('state')  // 租户 key
+    const userState = urlParams.get('userState')  // 用户状态
     const error = urlParams.get('error')
 
     // 处理 OAuth 错误
     if (error) {
       setLocalError(`Authentication failed: ${error}`)
+      return
+    }
+    
+    // 检查用户是否注册到该应用
+    if (userState === 'AuthenticatedNotRegistered') {
+      setLocalError('您没有访问该应用的权限。请联系管理员将您添加到该应用。')
       return
     }
 
@@ -56,17 +64,21 @@ const AuthCallback: React.FC = () => {
     hasProcessed.current = true
     
     // 开始处理授权码
-    handleAuthCallback(code)
+    handleAuthCallback(code, state || undefined)
   }, [location.search])
 
-  const handleAuthCallback = async (code: string) => {
+  const handleAuthCallback = async (code: string, state?: string) => {
     try {
       console.log('🔄 Starting token exchange with code:', code)
+      console.log('🎯 State (tenant_id:app_id):', state)
       
       setIsProcessing(true)
       
-      // 1. 用授权码交换 token
-      const tokenResponse = await api.post('/api/auth/exchange-token', { code })
+      // 1. 用授权码交换 token（传递 state）
+      const tokenResponse = await api.post('/api/auth/exchange-token', { 
+        code,
+        tenant_key: state  // state 包含 tenant_id:app_id
+      })
       const { access_token, refresh_token } = tokenResponse.data
       
 console.log('✅ Token exchange successful')
@@ -76,38 +88,49 @@ console.log('✅ Token exchange successful')
       processedCodes.push(code)
       localStorage.setItem('processedAuthCodes', JSON.stringify(processedCodes))
       
-      // 2. 获取用户信息（直接传递 token，不依赖拦截器）
-      const userResponse = await api.get<User>('/api/auth/me', {
-        headers: { 
+      // 2. 获取用户信息（使用原生 fetch 避免拦截器干扰）
+      const userResponse = await fetch('http://localhost:8000/api/auth/me', {
+        headers: {
           Authorization: `Bearer ${access_token}`,
-        },
+          'Content-Type': 'application/json'
+        }
       })
       
-      console.log('✅ User info retrieved:', userResponse.data)
+      if (!userResponse.ok) {
+        throw new Error(`Failed to get user info: ${userResponse.status}`)
+      }
+      
+      const userData = await userResponse.json()
+      console.log('✅ User info retrieved:', userData)
       console.log('✅ Authentication completed successfully')
       
       // 3. 手动保存到 localStorage（立即生效）
+      const appId = tokenResponse.data.app_id
+      const appName = tokenResponse.data.app_name
+      const redirectUrl = tokenResponse.data.redirect_url || '/'
+      
       const authState = {
         state: {
-          user: userResponse.data,
+          user: userData,
           accessToken: access_token,
           refreshToken: refresh_token || null,
-          isAuthenticated: true
+          isAuthenticated: true,
+          currentTenant: tokenResponse.data.tenant_id || 'default',
+          currentApp: appId
         },
         version: 0
       }
       localStorage.setItem('auth-storage', JSON.stringify(authState))
       console.log('Auth state saved to localStorage')
+      console.log('App ID:', appId)
+      console.log('App Name:', appName)
+      console.log('Redirect URL:', redirectUrl)
       
-      // 验证保存成功
-      const saved = localStorage.getItem('auth-storage')
-      console.log('Verification - localStorage content:', saved)
-      
-      // 4. 强制刷新页面（让 Zustand 重新读取）
-      console.log('Redirecting to home in 2 seconds...')
+      // 4. 使用后端返回的重定向URL
+      console.log(`Redirecting to ${redirectUrl} in 2 seconds...`)
       await new Promise(resolve => setTimeout(resolve, 2000))
-      console.log('Redirecting NOW...')
-      window.location.href = '/'
+      console.log(`Redirecting to ${redirectUrl} NOW...`)
+      window.location.href = redirectUrl
       
     } catch (err: any) {
       console.error('❌ Authentication failed:', err)

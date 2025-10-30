@@ -66,6 +66,22 @@ services:
       - fusionauth_config:/usr/local/fusionauth/config
     restart: unless-stopped
 
+  # pgAdmin - PostgreSQL 管理工具
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    networks:
+      - app-network
+    depends_on:
+      - fusionauth-db
+      - app-db
+    restart: unless-stopped
+
 networks:
   app-network:
     driver: bridge
