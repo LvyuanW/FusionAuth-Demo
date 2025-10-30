@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # PostgreSQL - FusionAuth 数据库
+  fusionauth-db:
+    image: postgres:16-alpine
+    container_name: fusionauth-db
+    environment:
+      POSTGRES_USER: fusionauth
+      POSTGRES_PASSWORD: fusionauth_password
+      POSTGRES_DB: fusionauth
+    ports:
+      - "5433:5432"
+    volumes:
+      - fusionauth_db_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fusionauth"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # PostgreSQL - 应用数据库
+  app-db:
+    image: postgres:16-alpine
+    container_name: app-db
+    environment:
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppassword
+      POSTGRES_DB: fusionauth_demo
+    ports:
+      - "5434:5432"
+    volumes:
+      - app_db_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # FusionAuth
+  fusionauth:
+    image: fusionauth/fusionauth-app:latest
+    container_name: fusionauth
+    depends_on:
+      fusionauth-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://fusionauth-db:5432/fusionauth
+      DATABASE_ROOT_USERNAME: fusionauth
+      DATABASE_ROOT_PASSWORD: fusionauth_password
+      DATABASE_USERNAME: fusionauth
+      DATABASE_PASSWORD: fusionauth_password
+      FUSIONAUTH_APP_MEMORY: 512M
+      FUSIONAUTH_APP_RUNTIME_MODE: development
+      FUSIONAUTH_APP_URL: http://localhost:9011
+      SEARCH_TYPE: database
+    ports:
+      - "9011:9011"
+    networks:
+      - app-network
+    volumes:
+      - fusionauth_config:/usr/local/fusionauth/config
+    restart: unless-stopped
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  fusionauth_db_data:
+    driver: local
+  app_db_data:
+    driver: local
+  fusionauth_config:
+    driver: local
